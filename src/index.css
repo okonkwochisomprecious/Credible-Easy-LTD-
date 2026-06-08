@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #10b981;
+  --color-primary-dark: #059669;
+  --color-background: #ffffff;
+  --color-background-dark: #0f172a;
+  --color-text: #0f172a;
+  --color-text-dark: #f8fafc;
+  --color-surface: #f8fafc;
+  --color-surface-dark: #1e293b;
+  --color-border: #e2e8f0;
+  --color-border-dark: #334155;
+  --radius-md: 0.5rem;
+  --radius-lg: 1rem;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-white text-slate-900 transition-colors duration-200 dark:bg-slate-900 dark:text-slate-50;
+  -webkit-tap-highlight-color: transparent;
+}

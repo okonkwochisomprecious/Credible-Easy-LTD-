@@ -1,0 +1,6 @@
+{
+  "name": "Credible Easy LTD",
+  "description": "Professional fintech and utility payment mobile app for Nigeria.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['fullName', 'email', 'phone', 'role', 'createdAt']) &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 100 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.phone is string && data.phone.size() <= 50 &&
+        data.role in ['user', 'admin'] &&
+        data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidId(userId) && isValidUser(incoming()) && incoming().role == 'user' && incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidUser(incoming()) && (
+        (isAdmin()) ||
+        (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'updatedAt']) && incoming().updatedAt == request.time && incoming().role == existing().role)
+      );
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['userId', 'type', 'amount', 'status', 'date', 'reference', 'details']) &&
+        data.userId is string &&
+        data.type in ['fund', 'airtime', 'data', 'electricity', 'water', 'tv', 'waec'] &&
+        data.amount is number && data.amount > 0 &&
+        data.status in ['pending', 'success', 'failed'] &&
+        data.date is timestamp &&
+        data.reference is string && data.reference.size() <= 100 &&
+        data.details is string && data.details.size() <= 500;
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      
+      allow create: if isSignedIn() && isValidId(transactionId) && isValidTransaction(incoming()) && incoming().userId == request.auth.uid && incoming().date == request.time;
+      allow update: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,151 @@
+import { useState, useRef } from 'react';
+import { useWallet } from '../../contexts/WalletContext';
+import { formatNaira } from '../../lib/utils';
+import { Card, CardContent } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { ArrowLeft, ArrowUpRight, Zap, Download, Share2, ShieldCheck } from 'lucide-react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
+
+export function Transactions() {
+  const { transactions } = useWallet();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const receiptRef = useRef<HTMLDivElement>(null);
+  const txId = searchParams.get('id');
+
+  const selectedTx = txId ? transactions.find(t => t.id === txId) : null;
+
+  const downloadReceipt = async () => {
+    if (!receiptRef.current || !selectedTx) return;
+    const canvas = await html2canvas(receiptRef.current);
+    const dataUrl = canvas.toDataURL('image/jpeg', 1.0);
+    const pdf = new jsPDF('p', 'pt', 'a4');
+    
+    // Calculate dimensions
+    const pdfWidth = pdf.internal.pageSize.getWidth();
+    const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+    
+    pdf.addImage(dataUrl, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+    pdf.save(`receipt-${selectedTx.reference}.pdf`);
+  };
+
+  const shareReceipt = async () => {
+    if (!receiptRef.current || !selectedTx) return;
+    const canvas = await html2canvas(receiptRef.current);
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const file = new File([blob], `receipt-${selectedTx.reference}.png`, { type: 'image/png' });
+      if (navigator.share && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'Transaction Receipt',
+            text: 'Here is my transaction receipt from Credible Easy LTD',
+          });
+        } catch (err) {
+          console.log('Share failed', err);
+        }
+      } else {
+        alert('Sharing is not supported on this device/browser. Please download instead.');
+      }
+    });
+  };
+
+  if (selectedTx) {
+    return (
+      <div className="flex h-full flex-col bg-slate-50 dark:bg-slate-950">
+        <div className="flex items-center border-b border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <button onClick={() => navigate('/transactions')} className="mr-4 rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <ArrowLeft className="h-5 w-5 text-slate-900 dark:text-white" />
+          </button>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">Transaction Receipt</h1>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6">
+          <div 
+            ref={receiptRef}
+            className="mx-auto max-w-sm rounded-3xl bg-white p-8 shadow-md dark:bg-slate-900"
+          >
+            <div className="mb-6 flex flex-col items-center border-b border-slate-100 pb-6 dark:border-slate-800">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500">
+                <ShieldCheck className="h-6 w-6 text-white" />
+              </div>
+              <h2 className="text-sm font-medium text-slate-500 dark:text-slate-400">Transaction Successful</h2>
+              <div className={`mt-2 text-3xl font-bold ${selectedTx.type === 'fund' ? 'text-emerald-600 dark:text-emerald-500' : 'text-slate-900 dark:text-white'}`}>
+                {selectedTx.type === 'fund' ? '+' : '-'}{formatNaira(selectedTx.amount)}
+              </div>
+            </div>
+
+            <div className="space-y-4 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Date</span>
+                <span className="font-medium text-slate-900 dark:text-slate-200">{new Date(selectedTx.date).toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Reference</span>
+                <span className="font-medium text-slate-900 dark:text-slate-200">{selectedTx.reference}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Type</span>
+                <span className="font-medium capitalize text-slate-900 dark:text-slate-200">{selectedTx.type}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Details</span>
+                <span className="font-medium text-slate-900 dark:text-slate-200">{selectedTx.details}</span>
+              </div>
+            </div>
+
+            <div className="mt-8 border-t border-slate-100 pt-6 text-center text-xs text-slate-400 dark:border-slate-800">
+              Generated by Credible Easy LTD
+            </div>
+          </div>
+
+          <div className="mt-6 flex space-x-4">
+            <Button onClick={downloadReceipt} variant="outline" className="flex-1">
+              <Download className="mr-2 h-4 w-4" /> Download
+            </Button>
+            <Button onClick={shareReceipt} className="flex-1">
+              <Share2 className="mr-2 h-4 w-4" /> Share
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6">
+      <h1 className="mb-6 text-2xl font-bold text-slate-900 dark:text-white">Transaction History</h1>
+      <div className="space-y-3">
+        {transactions.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-800">
+            <p className="text-sm text-slate-500 dark:text-slate-400">No transactions found.</p>
+          </div>
+        ) : (
+          transactions.map((tx) => (
+            <Card key={tx.id} className="cursor-pointer border-slate-100 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50" onClick={() => navigate(`/transactions?id=${tx.id}`)}>
+              <CardContent className="flex items-center justify-between p-4">
+                <div className="flex items-center space-x-4">
+                  <div className={`flex h-10 w-10 items-center justify-center rounded-full ${
+                    tx.type === 'fund' ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30' : 'bg-rose-100 text-rose-600 dark:bg-rose-900/30'
+                  }`}>
+                    {tx.type === 'fund' ? <ArrowUpRight className="h-5 w-5" /> : <Zap className="h-5 w-5" />}
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-slate-900 dark:text-white">{tx.details}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{new Date(tx.date).toLocaleDateString()}</p>
+                  </div>
+                </div>
+                <div className={`text-sm font-bold ${tx.type === 'fund' ? 'text-emerald-600 dark:text-emerald-500' : 'text-slate-900 dark:text-slate-200'}`}>
+                  {tx.type === 'fund' ? '+' : '-'}{formatNaira(tx.amount)}
+                </div>
+              </CardContent>
+            </Card>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
